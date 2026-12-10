@@ -1,8 +1,8 @@
 /**
  * =============================================================================
  * 脚本名称：Sub-Store 节点重命名脚本 (SubStore-ReName.js)
- * 版本：4.8.0
- * 更新日期：2026-11-30
+ * 版本：4.8.1
+ * 更新日期：2026-12-10
  *
  * 适用环境：Sub-Store 脚本操作（包括通过 Surge 模块运行的 Sub-Store）。
  *
@@ -1169,11 +1169,15 @@ function operator(pro) {
 
     let finalName = parts.join(FGF);
 
-    if (FNAME) {
+    if (FNAME && flag) {
+      finalName = `${FNAME}${FGF}${flag}${FGF}${finalName}`;
+    } else if (FNAME) {
       finalName = `${FNAME}${FGF}${finalName}`;
+    } else if (flag) {
+      finalName = `${flag}${FGF}${finalName}`;
     }
 
-    node.name = flag ? `${flag}${finalName ? FGF : ""}${finalName}` : finalName;
+    node.name = finalName;
   });
 
   proxies = proxies.filter((node) => node.name !== null);
