@@ -1,8 +1,8 @@
 /**
  * =============================================================================
  * 脚本名称：Sub-Store 节点重命名脚本 (SubStore-ReName.js)
- * 版本：4.8.2
- * 更新日期：2026-12-10
+ * 版本：4.9.0
+ * 更新日期：2026-12-14
  *
  * 适用环境：Sub-Store 脚本操作（包括通过 Surge 模块运行的 Sub-Store）。
  *
@@ -18,7 +18,7 @@
  *
  * 使用方式：
  * 在 Sub-Store 的“脚本操作”中引用本脚本，并以 URL # 片段传参：
- * https://raw.githubusercontent.com/lylywayr/NetWork-Module/main/Sub-Store/%E8%8A%82%E7%82%B9%E9%87%8D%E5%91%BD%E5%90%8D/SubStore-ReName.js#参数1=值&参数2=值
+ * https://raw.githubusercontent.com/IBL3ND/js/refs/heads/main/SubStore-ReName.js#参数1=值&参数2=值
  *
  * 布尔参数：1 / true 为启用；0 或不传为关闭。
  *
@@ -26,6 +26,7 @@
  * - in=zh|en|quan|flag：输入地区格式；默认自动识别。
  * - out=zh|en|quan|flag：输出地区格式；默认 zh（中文）。
  * - fgf=分隔符：默认空格；0 为无分隔符；其他值原样使用。
+ * - sn=分隔符：地区名与序号之间的分隔符；默认与 fgf 一致；0 为无分隔符。
  * - name=机场名称：最终名称前缀。
  * - one=1：某地区只有一个节点时移除 01 序号。
  * - blkey=A+B>C：保留关键词；支持“原词>新词”。
@@ -43,6 +44,7 @@
  * - jdqcyg=1：同 server 仅保留一个，按协议优先级选择。
  * - jjdqc=1：仅去重，其他参数均不执行。
  * - flag=1：添加国旗；有 name 时放在机场名之后（机场名 旗帜 地区名），无 name 时放在节点名最前。
+ * - nf=1：旗帜放在机场名之前（旗帜 机场名 地区名）；默认机场名在旗帜前。
  * - blockquic=on|off：写入 block-quic 值；不传则删除该字段。
  * - srv=0：关闭 server 主机名推断，只按节点名判地区（默认开启）。
  * - geo=1：节点名和 server 都判不出地区时，用 MMDB（GeoLite2）按 IP 兜底。
@@ -56,7 +58,6 @@
  *   再挂本脚本并加 xy=1。有 AAAA 的节点会被盖上 _IPv6，即可正确标注。
  * - xysv=1：保留「域名解析」替换后的 IP，不还原 server（默认会还原成原域名，
  *   避免把 CDN 域名钉死成单个 IP；仅在你确实想要 IP 直连时才加此参数）。
- * - debug=1：预留调试参数，当前不输出日志。
  * =============================================================================
  */
 
@@ -84,13 +85,14 @@ const jdqc = parseBool(inArg.jdqc);
 const jdqcyg = parseBool(inArg.jdqcyg);
 const jjdqc = parseBool(inArg.jjdqc);
 const jsjd = parseBool(inArg.jsjd);
-const debug = parseBool(inArg.debug);
+const nf = parseBool(inArg.nf);
 
 // IP 协议版本标注（基于 Sub-Store 原生「域名解析」操作写入的 _IPv4 / _IPv6 字段）
 const xy = parseBool(inArg.xy);
 const xysv = parseBool(inArg.xysv);
 
 const FGF = inArg.fgf === undefined ? " " : (String(inArg.fgf) === "0" ? "" : String(inArg.fgf));
+const SN = inArg.sn === undefined ? FGF : (String(inArg.sn) === "0" ? "" : String(inArg.sn));
 const FNAME = inArg.name === undefined ? "" : String(inArg.name);
 const BLKEY = inArg.blkey === undefined ? "" : String(inArg.blkey);
 const blockquic = inArg.blockquic === undefined ? "" : String(inArg.blockquic).toLowerCase();
@@ -936,32 +938,46 @@ function sortSpecialNodes(proxies) {
 
 function removeSingleRegionNumber(name, region) {
   const text = String(name || "");
-  const marker = `${region}${FGF}`;
-  const position = text.indexOf(marker);
+  let searchFrom = 0;
 
-  if (position === -1) return text;
+  while (searchFrom <= text.length) {
+    const position = text.indexOf(region, searchFrom);
 
-  let numberPosition = position + marker.length;
+    if (position === -1) return text;
 
-  // 跳过紧随其后的协议标记（V4 / V6），否则会被当成序号前的字符
-  const maybeTag = text.slice(numberPosition, numberPosition + 2);
+    let cursor = position + region.length;
 
-  if ((maybeTag === "V4" || maybeTag === "V6") && FGF) {
-    const afterTag = text.slice(numberPosition + 2, numberPosition + 2 + FGF.length);
+    // 跳过紧随其后的协议标记（V4 / V6），否则会被当成序号前的字符
+    if (FGF && text.startsWith(FGF, cursor)) {
+      const tag = text.slice(cursor + FGF.length, cursor + FGF.length + 2);
 
-    if (afterTag === FGF) numberPosition += 2 + FGF.length;
+      if (tag === "V4" || tag === "V6") cursor += FGF.length + 2;
+    }
+
+    if (SN) {
+      if (!text.startsWith(SN, cursor)) {
+        searchFrom = position + region.length;
+        continue;
+      }
+      cursor += SN.length;
+    }
+
+    const number = text.slice(cursor, cursor + 2);
+
+    if (!/^\d{2}$/.test(number)) {
+      searchFrom = position + region.length;
+      continue;
+    }
+
+    // 只删「分隔符 + 序号」，保留地区名与协议标记
+    let head = text.slice(0, cursor);
+
+    if (SN && head.endsWith(SN)) head = head.slice(0, head.length - SN.length);
+
+    return head + text.slice(cursor + 2);
   }
 
-  const number = text.slice(numberPosition, numberPosition + 2);
-
-  if (!/^\d{2}$/.test(number)) return text;
-
-  // 只删「分隔符 + 序号」，保留地区名与协议标记
-  let head = text.slice(0, numberPosition);
-
-  if (FGF && head.endsWith(FGF)) head = head.slice(0, head.length - FGF.length);
-
-  return head + text.slice(numberPosition + 2);
+  return text;
 }
 
 // ==========================================================================
@@ -1154,8 +1170,8 @@ function operator(pro) {
     const number = String(regionCount[region]).padStart(2, "0");
     const xyTag = xy ? xyTagOf(node, node._originalName) : "";
     const regionWithNumber = xyTag
-      ? `${region}${FGF}${xyTag}${FGF}${number}`
-      : `${region}${FGF}${number}`;
+      ? `${region}${FGF}${xyTag}${SN}${number}`
+      : `${region}${SN}${number}`;
 
     const parts = [
       regionWithNumber,
@@ -1170,7 +1186,9 @@ function operator(pro) {
     let finalName = parts.join(FGF);
 
     if (FNAME && flag) {
-      finalName = `${FNAME}${FGF}${flag}${FGF}${finalName}`;
+      finalName = nf
+        ? `${flag}${FGF}${FNAME}${FGF}${finalName}`
+        : `${FNAME}${FGF}${flag}${FGF}${finalName}`;
     } else if (FNAME) {
       finalName = `${FNAME}${FGF}${finalName}`;
     } else if (flag) {
