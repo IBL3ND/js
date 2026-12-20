@@ -374,7 +374,9 @@ function pddToday() {
 
 export default async function (ctx) {
     const safeCtx = ctx || {};
+    const env = safeCtx.env || {};
     if (safeCtx.request && safeCtx.request.url) {
+        if (String(env.PDD_CAPTURE) === "false") return {};
         try {
             pddCaptureRequest(safeCtx, safeCtx.request);
         } catch (e) {
@@ -382,6 +384,7 @@ export default async function (ctx) {
         }
         return {};
     }
+    if (String(env.PDD_SIGN) === "false") return {};
     try {
         await pddCron(safeCtx);
     } catch (e) {
