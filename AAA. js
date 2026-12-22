@@ -289,9 +289,9 @@ function buildCard(result, colors, ctx, isMediumThree) {
      { type: "text", text: name, font: { size: "caption2", weight: "semibold" }, textColor: colors.textPrimary, flex: 1 },
      ...(ctx.widgetFamily === "systemSmall" ? [] : [
        { type: "spacer" },
-       { type: "text", text: `今日 ${formatBytes(todayUsed || 0)}`, font: { size: "caption2", weight: "medium" }, textColor: colors.textTertiary },
+       ...(todayUsed > 0 ? [{ type: "text", text: `今日 ${formatBytes(todayUsed)}`, font: { size: "caption2", weight: "medium" }, textColor: colors.textTertiary }] : []),
        { type: "spacer" },
-       { type: "text", text: `本月 ${formatBytes(monthUsed || 0)}`, font: { size: "caption2", weight: "medium" }, textColor: colors.textTertiary },
+       ...(monthUsed > 0 ? [{ type: "text", text: `本月 ${formatBytes(monthUsed)}`, font: { size: "caption2", weight: "medium" }, textColor: colors.textTertiary }] : []),
        { type: "spacer" },
      ]),
      { type: "text", text: `${Math.round(progressPercent)}%`, font: { size: "caption2", weight: "bold" }, textColor: statusColor },
