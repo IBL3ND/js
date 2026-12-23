@@ -63,6 +63,8 @@ function findLabel(fields, depth) {
     try {
       const s = dec.decode(f.data);
       for (const k in LABELS) if (s === LABELS[k]) return { field: f, key: k };
+      if (/FEwhat_to_watch/.test(s)) return { field: f, key: "home", byId: true };
+      if (/FEsubscriptions/.test(s)) return { field: f, key: "subs", byId: true };
     } catch (e) {}
     if (f.children && depth < 5) { const r = findLabel(f.children, depth + 1); if (r) return r; }
   }
@@ -74,20 +76,20 @@ function process(fields, opts, depth) {
   // 按字段号分组找标签条目组
   const groups = {};
   fields.forEach((f, i) => {
-    if (f.wire === 2 && f.children && f.data.length <= 8192) {
+    if (f.wire === 2 && f.children && f.data.length <= 65536) {
       const hit = findLabel(f.children, 0);
-      if (hit) (groups[f.num] = groups[f.num] || []).push({ i, key: hit.key, labelField: hit.field });
+      if (hit) (groups[f.num] = groups[f.num] || []).push({ i, key: hit.key, labelField: hit.field, byId: hit.byId });
     }
   });
   const drop = new Set();
   for (const num in groups) {
     const g = groups[num];
     const keys = new Set(g.map((x) => x.key));
-    if (keys.size < 3) continue; // 至少 3 个标签同组才认定是顶部标签栏
+    if (keys.size < 2) continue; // 首页可能被单独置顶成小组, 2 个同组也处理
     for (const item of g) {
       const o = opts[item.key] || {};
       if (o.show === false) { drop.add(item.i); changed = true; }
-      else if (o.text && o.text !== LABELS[item.key]) {
+      else if (o.text && o.text !== LABELS[item.key] && !item.byId) {
         item.labelField.data = enc.encode(o.text);
         item.labelField.children = null;
         changed = true;
