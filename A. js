@@ -100,7 +100,7 @@ function process(fields, opts, depth) {
     if (keys.size < 2) continue; // 首页可能被单独置顶成小组, 2 个同组也处理
     for (const item of g) {
       const o = opts[item.key] || {};
-      if (o.show === false) { drop.add(item.i); changed = true; }
+      if (o.hide === true) { drop.add(item.i); changed = true; }
       else if (o.text && o.text !== LABELS[item.key]) {
         const target = item.byId ? findTitle(fields[item.i].children, 0) : item.labelField;
         if (target) {
