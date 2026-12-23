@@ -70,6 +70,18 @@ function findLabel(fields, depth) {
   }
   return null;
 }
+function findTitle(fields, depth) {
+  for (const f of fields) {
+    if (f.wire !== 2) continue;
+    try {
+      const s = dec.decode(f.data);
+      if (s.length >= 1 && s.length <= 24 && !/FE|http|^[A-Za-z0-9_\-]{16,}$/.test(s) && !f.children)
+        return f;
+    } catch (e) {}
+    if (f.children && depth < 5) { const r = findTitle(f.children, depth + 1); if (r) return r; }
+  }
+  return null;
+}
 let changed = false;
 function process(fields, opts, depth) {
   if (depth > 12) return fields;
@@ -89,10 +101,13 @@ function process(fields, opts, depth) {
     for (const item of g) {
       const o = opts[item.key] || {};
       if (o.show === false) { drop.add(item.i); changed = true; }
-      else if (o.text && o.text !== LABELS[item.key] && !item.byId) {
-        item.labelField.data = enc.encode(o.text);
-        item.labelField.children = null;
-        changed = true;
+      else if (o.text && o.text !== LABELS[item.key]) {
+        const target = item.byId ? findTitle(fields[item.i].children, 0) : item.labelField;
+        if (target) {
+          target.data = enc.encode(o.text);
+          target.children = null;
+          changed = true;
+        }
       }
     }
   }
