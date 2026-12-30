@@ -1,24 +1,26 @@
-// Probe v5: top-level fields + keyword strings only.
+// Probe v6: dump field 999 and field 3 contents.
 function readVarint(buf,pos){let v=0,s=0;for(;;){if(pos>=buf.length)throw new Error('trunc');const b=buf[pos++];v+=(b&0x7f)*Math.pow(2,s);if(!(b&0x80))return{value:v,pos};s+=7;}}
 function fields(buf){const out=[];let pos=0;while(pos<buf.length){const k=readVarint(buf,pos);pos=k.pos;const num=Math.floor(k.value/8),wt=k.value%8;let len=0,start=pos;if(wt===0){const r=readVarint(buf,pos);pos=r.pos;len=pos-start;}else if(wt===2){const r=readVarint(buf,pos);len=r.value;start=r.pos;pos=start+len;}else if(wt===5){pos+=4;len=4;}else if(wt===1){pos+=8;len=8;}else break;out.push({num,wt,len,start});}return out;}
+function printable(buf){return (new TextDecoder('utf-8',{fatal:false}).decode(buf).match(/[ -~]{3,}/g)||[]).join(' | ');}
 export default async function(ctx){
   const safeCtx=ctx||{};
   try{
+    if(!/\/home\/default/.test(safeCtx.request.url))return {};
     const buf=new Uint8Array(await safeCtx.response.arrayBuffer());
-    const lines=['len='+buf.length+' url='+safeCtx.request.url.split('?')[0]];
+    const lines=['len='+buf.length];
     for(const f of fields(buf)){
-      lines.push('top '+f.num+' wt'+f.wt+' len'+f.len);
-      if(f.wt===2&&f.num!==1&&f.len<20000){
+      if(f.num===999||f.num===3){
         const sub=buf.subarray(f.start,f.start+f.len);
-        try{lines.push('  inner='+fields(sub).map(x=>x.num+':'+x.len).join(','));}catch(e){}
+        lines.push('field '+f.num+' len'+f.len+' str: '+printable(sub).slice(0,400));
+        for(const e of fields(sub)){
+          const entry=sub.subarray(e.start,e.start+e.len);
+          lines.push(' entry '+e.num+':'+e.len+' '+printable(entry).slice(0,120));
+          try{for(const g of fields(entry))lines.push('   sub '+g.num+' wt'+g.wt+' len'+g.len+' '+printable(entry.subarray(g.start,g.start+g.len)).slice(0,80));}catch(err){}
+        }
       }
     }
-    const text=new TextDecoder('utf-8',{fatal:false}).decode(buf);
-    for(const h of (text.match(/[ -~]{4,}/g)||[])){
-      if(/chip|podcast|audiobook|wrapped|filter/i.test(h)&&lines.length<50)lines.push('str: '+h.slice(0,100));
-    }
     for(const l of lines)console.log('[chip-probe] '+l);
-    if(safeCtx.notify)safeCtx.notify({title:'chip-probe v5',body:lines.join('\n').slice(0,950)});
+    if(safeCtx.notify)safeCtx.notify({title:'chip-probe v6',body:lines.join('\n').slice(0,950)});
   }catch(e){
     if(safeCtx.notify)safeCtx.notify({title:'chip-probe error',body:String(e)});
   }
