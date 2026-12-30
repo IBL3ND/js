@@ -1,36 +1,29 @@
-// 美团主App 底栏净化：去掉「视频」「小团」两个标签
-// 接口 apimobile.meituan.com/aggroup/indexTab，data.resource.tabArea 按 tabName 过滤
-// 逻辑参考 ZenmoFeiShi/Qx MT.js（美团 12.67.403），适配 Egern ctx
-export default async function (ctx) {
-  const safeCtx = ctx || {};
-  let body = "";
-  try {
-    if (safeCtx.response && typeof safeCtx.response.text === "function") {
-      body = await safeCtx.response.text();
-    } else if (safeCtx.response && typeof safeCtx.response.arrayBuffer === "function") {
-      const buf = await safeCtx.response.arrayBuffer();
-      body = new TextDecoder("utf-8").decode(buf);
+// Probe: log casita home response structure to find where home chips come from.
+function readVarint(buf,pos){let v=0,s=0;for(;;){if(pos>=buf.length)throw new Error('trunc');const b=buf[pos++];v+=(b&0x7f)*Math.pow(2,s);if(!(b&0x80))return{value:v,pos};s+=7;}}
+function fields(buf){const out=[];let pos=0;while(pos<buf.length){const k=readVarint(buf,pos);pos=k.pos;const num=Math.floor(k.value/8),wt=k.value%8;let len=0;if(wt===0){const r=readVarint(buf,pos);pos=r.pos;}else if(wt===2){const r=readVarint(buf,pos);len=r.value;pos=r.pos+len;}else if(wt===5){pos+=4;}else if(wt===1){pos+=8;}else break;out.push({num,wt,len,start:pos-len});}return out;}
+try{
+  const body=$response.body;
+  const buf=body instanceof Uint8Array?body:new Uint8Array(body);
+  console.log('[chip-probe] url='+$request.url+' len='+buf.length);
+  for(const f of fields(buf)){
+    console.log('[chip-probe] top field '+f.num+' wt'+f.wt+' len'+f.len);
+    if(f.num===1&&f.wt===2){
+      const list=buf.subarray(f.start,f.start+f.len);
+      for(const s of fields(list)){
+        if(s.wt!==2)continue;
+        const sec=list.subarray(s.start,s.start+s.len);
+        const inner=fields(sec);
+        let name='';
+        if(inner.length&&inner[0].num===1&&inner[0].wt===2){
+          const h=sec.subarray(inner[0].start,inner[0].start+inner[0].len);
+          for(let i=0;i<h.length;i++)name+=String.fromCharCode(h[i]);
+        }
+        console.log('[chip-probe] section field'+s.num+' name='+name+' inner='+inner.map(x=>x.num+':'+x.len).join(','));
+      }
     }
-  } catch (e) {
-    return {};
   }
-  if (!body) return {};
-  let obj;
-  try {
-    obj = JSON.parse(body);
-  } catch (e) {
-    return {};
-  }
-  const res = obj && obj.data && obj.data.resource;
-  if (!res || typeof res !== "object" || !Array.isArray(res.tabArea)) return {};
-  const names = res.tabArea.map((t) => (t && typeof t === "object" ? t.tabName : ""));
-  // 保护：homepage/mine 不在就不动，避免接口结构变化时误删
-  if (names.indexOf("homepage") < 0 || names.indexOf("mine") < 0) return {};
-  const hide = ["video", "xiaotuan"];
-  const kept = res.tabArea.filter(
-    (t) => !(t && typeof t === "object" && hide.indexOf(t.tabName) >= 0)
-  );
-  if (kept.length === res.tabArea.length) return {};
-  res.tabArea = kept;
-  return { body: JSON.stringify(obj) };
-}
+  const text=new TextDecoder('utf-8',{fatal:false}).decode(buf);
+  const hits=text.match(/[ -~]{4,}/g)||[];
+  for(const h of hits){if(/chip|podcast|audiobook|wrapped|music/i.test(h))console.log('[chip-probe] str: '+h.slice(0,120));}
+}catch(e){console.log('[chip-probe] error '+e);}
+$done({});
