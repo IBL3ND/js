@@ -3,7 +3,7 @@ function readVarint(buf,pos){let v=0,s=0;for(;;){if(pos>=buf.length)throw new Er
 function fields(buf){const out=[];let pos=0;while(pos<buf.length){const k=readVarint(buf,pos);pos=k.pos;const num=Math.floor(k.value/8),wt=k.value%8;let len=0;if(wt===0){const r=readVarint(buf,pos);pos=r.pos;}else if(wt===2){const r=readVarint(buf,pos);len=r.value;pos=r.pos+len;}else if(wt===5){pos+=4;}else if(wt===1){pos+=8;}else break;out.push({num,wt,len,start:pos-len});}return out;}
 try{
   const body=$response.body;
-  const buf=body instanceof Uint8Array?body:new Uint8Array(body);
+  let buf; if(body instanceof Uint8Array)buf=body; else if(body instanceof ArrayBuffer)buf=new Uint8Array(body); else if(typeof body==='string'){buf=new Uint8Array(body.length);for(let i=0;i<body.length;i++)buf[i]=body.charCodeAt(i)&0xff;} else buf=new Uint8Array(0); console.log('[chip-probe] body type='+(body&&body.constructor?body.constructor.name:typeof body));
   console.log('[chip-probe] url='+$request.url+' len='+buf.length);
   for(const f of fields(buf)){
     console.log('[chip-probe] top field '+f.num+' wt'+f.wt+' len'+f.len);
