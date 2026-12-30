@@ -1,26 +1,17 @@
-// Probe v7: dump field 999 and field 3 contents.
-function readVarint(buf,pos){let v=0,s=0;for(;;){if(pos>=buf.length)throw new Error('trunc');const b=buf[pos++];v+=(b&0x7f)*Math.pow(2,s);if(!(b&0x80))return{value:v,pos};s+=7;}}
-function fields(buf){const out=[];let pos=0;while(pos<buf.length){const k=readVarint(buf,pos);pos=k.pos;const num=Math.floor(k.value/8),wt=k.value%8;let len=0,start=pos;if(wt===0){const r=readVarint(buf,pos);pos=r.pos;len=pos-start;}else if(wt===2){const r=readVarint(buf,pos);len=r.value;start=r.pos;pos=start+len;}else if(wt===5){pos+=4;len=4;}else if(wt===1){pos+=8;len=8;}else break;out.push({num,wt,len,start});}return out;}
-function printable(buf){return (new TextDecoder('utf-8',{fatal:false}).decode(buf).match(/[ -~]{3,}/g)||[]).join(' | ');}
+// Probe v8: remote-config keyword strings.
 export default async function(ctx){
   const safeCtx=ctx||{};
   try{
-    
     const buf=new Uint8Array(await safeCtx.response.arrayBuffer());
-    const lines=['len='+buf.length];
-    for(const f of fields(buf)){
-      if(f.num===999||f.num===3){
-        const sub=buf.subarray(f.start,f.start+f.len);
-        lines.push('field '+f.num+' len'+f.len+' str: '+printable(sub).slice(0,400));
-        for(const e of fields(sub)){
-          const entry=sub.subarray(e.start,e.start+e.len);
-          lines.push(' entry '+e.num+':'+e.len+' '+printable(entry).slice(0,120));
-          try{for(const g of fields(entry))lines.push('   sub '+g.num+' wt'+g.wt+' len'+g.len+' '+printable(entry.subarray(g.start,g.start+g.len)).slice(0,80));}catch(err){}
-        }
-      }
+    const text=new TextDecoder('utf-8',{fatal:false}).decode(buf);
+    const hits=[];
+    for(const h of (text.match(/[ -~]{4,}/g)||[])){
+      if(/chip|home|filter|podcast|audiobook|wrapped/i.test(h)&&hits.length<80)hits.push(h.slice(0,110));
     }
-    for(const l of lines)console.log('[chip-probe] '+l);
-    if(safeCtx.notify)safeCtx.notify({title:'chip-probe v7',body:lines.join('\n').slice(0,950)});
+    const head='len='+buf.length+' hits='+hits.length;
+    console.log('[chip-probe] '+head);
+    for(const h of hits)console.log('[chip-probe] '+h);
+    if(safeCtx.notify)safeCtx.notify({title:'chip-probe v8',body:(head+'\n'+hits.join('\n')).slice(0,950)});
   }catch(e){
     if(safeCtx.notify)safeCtx.notify({title:'chip-probe error',body:String(e)});
   }
