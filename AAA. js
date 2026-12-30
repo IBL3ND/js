@@ -1,36 +1,18 @@
-// Probe v3 (Egern native ctx): log casita home structure + notify summary.
-function readVarint(buf,pos){let v=0,s=0;for(;;){if(pos>=buf.length)throw new Error('trunc');const b=buf[pos++];v+=(b&0x7f)*Math.pow(2,s);if(!(b&0x80))return{value:v,pos};s+=7;}}
-function fields(buf){const out=[];let pos=0;while(pos<buf.length){const k=readVarint(buf,pos);pos=k.pos;const num=Math.floor(k.value/8),wt=k.value%8;let len=0,start=pos;if(wt===0){const r=readVarint(buf,pos);pos=r.pos;len=pos-start;}else if(wt===2){const r=readVarint(buf,pos);len=r.value;start=r.pos;pos=start+len;}else if(wt===5){pos+=4;len=4;}else if(wt===1){pos+=8;len=8;}else break;out.push({num,wt,len,start});}return out;}
+// Probe v4: dump keyword strings from config/home responses.
 export default async function(ctx){
   const safeCtx=ctx||{};
   try{
     const buf=new Uint8Array(await safeCtx.response.arrayBuffer());
-    const lines=[];
-    lines.push('url='+safeCtx.request.url+' len='+buf.length);
-    for(const f of fields(buf)){
-      lines.push('top field '+f.num+' wt'+f.wt+' len'+f.len);
-      if(f.num===1&&f.wt===2){
-        const list=buf.subarray(f.start,f.start+f.len);
-        for(const s of fields(list)){
-          if(s.wt!==2)continue;
-          const sec=list.subarray(s.start,s.start+s.len);
-          const inner=fields(sec);
-          let name='';
-          if(inner.length&&inner[0].num===1&&inner[0].wt===2){
-            const h=sec.subarray(inner[0].start,inner[0].start+inner[0].len);
-            for(let i=0;i<h.length;i++)name+=String.fromCharCode(h[i]);
-          }
-          lines.push('section '+name+' inner='+inner.map(x=>x.num+':'+x.len).join(','));
-        }
-      }
-    }
     const text=new TextDecoder('utf-8',{fatal:false}).decode(buf);
+    const hits=[];
     for(const h of (text.match(/[ -~]{4,}/g)||[])){
-      if(/chip|podcast|audiobook|wrapped/i.test(h))lines.push('str: '+h.slice(0,100));
+      if(/chip|filter|podcast|audiobook|wrapped|home/i.test(h)&&hits.length<60)hits.push(h.slice(0,110));
     }
-    for(const l of lines)console.log('[chip-probe] '+l);
-    if(safeCtx.notify)safeCtx.notify({title:'chip-probe',body:lines.slice(0,12).join('\n')});
-    if(safeCtx.storage)safeCtx.storage.set('chip-probe',lines.join('\n'));
+    const head='url='+safeCtx.request.url+' len='+buf.length+' hits='+hits.length;
+    console.log('[chip-probe] '+head);
+    for(const h of hits)console.log('[chip-probe] '+h);
+    if(safeCtx.notify)safeCtx.notify({title:'chip-probe',body:(head+'\n'+hits.slice(0,14).join('\n')).slice(0,900)});
+    if(safeCtx.storage)safeCtx.storage.set('chip-probe-'+Date.now(),head+'\n'+hits.join('\n'));
   }catch(e){
     console.log('[chip-probe] error '+e);
     if(safeCtx.notify)safeCtx.notify({title:'chip-probe error',body:String(e)});
